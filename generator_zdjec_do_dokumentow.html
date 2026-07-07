@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Generator zdjęć do dowodu / paszportu</title>
+<style>
+  :root{
+    --paper:#FAF8F3;
+    --ink:#16233F;
+    --ink-soft:#3C4B6E;
+    --red:#A6342A;
+    --line:#D6D1C4;
+    --mono-bg:#EFEBE0;
+    --ok:#3D6B4E;
+    --warn:#A6342A;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.45;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 22px 60px;}
+
+  header.app-header{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    border-bottom:2px solid var(--ink);
+    padding-bottom:14px;
+    margin-bottom:26px;
+    flex-wrap:wrap;
+    gap:8px;
+  }
+  header.app-header h1{
+    font-family:Georgia,"Times New Roman",serif;
+    font-size:26px;
+    font-weight:700;
+    letter-spacing:0.2px;
+    margin:0;
+  }
+  header.app-header .stamp{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:11px;
+    letter-spacing:1.5px;
+    text-transform:uppercase;
+    color:var(--red);
+    border:1.5px solid var(--red);
+    padding:4px 9px;
+    border-radius:2px;
+    transform:rotate(-2deg);
+    white-space:nowrap;
+  }
+
+  .grid{
+    display:grid;
+    grid-template-columns:340px 1fr;
+    gap:28px;
+  }
+  @media (max-width:880px){
+    .grid{grid-template-columns:1fr;}
+  }
+
+  .panel{
+    background:#fff;
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:18px 18px 20px;
+    margin-bottom:18px;
+  }
+  .panel h2{
+    font-family:Georgia,serif;
+    font-size:14px;
+    text-transform:uppercase;
+    letter-spacing:1px;
+    margin:0 0 12px;
+    color:var(--ink-soft);
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .panel h2 .num{
+    font-family:ui-monospace,monospace;
+    background:var(--ink);
+    color:var(--paper);
+    font-size:11px;
+    width:18px;height:18px;
+    display:inline-flex;align-items:center;justify-content:center;
+    border-radius:50%;
+  }
+
+  .doc-choice{display:flex;gap:10px;}
+  .doc-choice label{
+    flex:1;
+    border:1.5px solid var(--line);
+    border-radius:5px;
+    padding:10px 10px;
+    cursor:pointer;
+    font-size:13.5px;
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+    transition:border-color .15s, background .15s;
+  }
+  .doc-choice input{display:none;}
+  .doc-choice label span.small{font-size:11px;color:var(--ink-soft);font-family:ui-monospace,monospace;}
+  .doc-choice input:checked + .lbl-inner{}
+  .doc-choice label.active{
+    border-color:var(--ink);
+    background:#F4F1E8;
+  }
+
+  .filebtn{
+    display:block;
+    width:100%;
+    text-align:center;
+    padding:11px;
+    border:1.5px dashed var(--ink-soft);
+    border-radius:5px;
+    cursor:pointer;
+    font-size:13.5px;
+    color:var(--ink-soft);
+    background:#fff;
+  }
+  .filebtn:hover{border-color:var(--ink);color:var(--ink);}
+  input[type=file]{display:none;}
+
+  .cropstage{
+    position:relative;
+    width:280px;
+    height:360px;
+    margin:14px auto 6px;
+    overflow:hidden;
+    background:#222 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='10' fill='%23222'/%3E%3Crect width='5' height='5' fill='%232b2b2b'/%3E%3Crect x='5' y='5' width='5' height='5' fill='%232b2b2b'/%3E%3C/svg%3E");
+    border:2px solid var(--ink);
+    cursor:grab;
+    touch-action:none;
+    border-radius:3px;
+  }
+  .cropstage img{
+    position:absolute;
+    left:0;top:0;
+    transform-origin:0 0;
+    pointer-events:none;
+    user-select:none;
+  }
+  .crop-guides{position:absolute;inset:0;pointer-events:none;}
+  .crop-guides .line{
+    position:absolute;left:0;right:0;
+    border-top:1px dashed rgba(166,52,42,0.85);
+  }
+  .crop-guides .tick{
+    position:absolute;
+    font-family:ui-monospace,monospace;
+    font-size:9px;
+    color:#fff;
+    background:rgba(166,52,42,0.85);
+    padding:1px 4px;
+    left:4px;
+  }
+  .crop-guides .center{
+    position:absolute;top:0;bottom:0;left:50%;
+    border-left:1px dashed rgba(255,255,255,0.35);
+  }
+  .corner{position:absolute;width:14px;height:14px;border-color:#fff;}
+  .corner.tl{top:-1px;left:-1px;border-top:2px solid #fff;border-left:2px solid #fff;}
+  .corner.tr{top:-1px;right:-1px;border-top:2px solid #fff;border-right:2px solid #fff;}
+  .corner.bl{bottom:-1px;left:-1px;border-bottom:2px solid #fff;border-left:2px solid #fff;}
+  .corner.br{bottom:-1px;right:-1px;border-bottom:2px solid #fff;border-right:2px solid #fff;}
+
+  .ctrl-row{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12.5px;}
+  .ctrl-row label{width:64px;color:var(--ink-soft);flex-shrink:0;}
+  input[type=range]{flex:1;}
+
+  .hint{font-size:11.5px;color:var(--ink-soft);margin-top:8px;line-height:1.5;}
+  .hint b{color:var(--ink);}
+
+  select, .num-input{
+    border:1.5px solid var(--line);
+    border-radius:4px;
+    padding:7px 9px;
+    font-size:13px;
+    font-family:inherit;
+    color:var(--ink);
+    width:100%;
+    background:#fff;
+  }
+  .row2{display:flex;gap:10px;}
+  .row2 > div{flex:1;}
+  .field-label{font-size:11.5px;color:var(--ink-soft);margin-bottom:4px;display:block;}
+
+  .checkline{display:flex;align-items:center;gap:7px;font-size:13px;margin-top:10px;}
+
+  button.primary{
+    width:100%;
+    background:var(--ink);
+    color:var(--paper);
+    border:none;
+    padding:13px;
+    font-size:14px;
+    font-weight:600;
+    border-radius:5px;
+    cursor:pointer;
+    letter-spacing:0.3px;
+    margin-top:6px;
+  }
+  button.primary:hover{background:var(--ink-soft);}
+  button.primary:disabled{background:#B7B2A2;cursor:not-allowed;}
+
+  button.secondary{
+    background:#fff;
+    border:1.5px solid var(--ink);
+    color:var(--ink);
+    padding:10px 14px;
+    font-size:13px;
+    font-weight:600;
+    border-radius:5px;
+    cursor:pointer;
+  }
+  button.secondary:hover{background:#F4F1E8;}
+
+  .res-badge{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    font-family:ui-monospace,monospace;
+    font-size:11.5px;
+    padding:5px 9px;
+    border-radius:4px;
+    margin-top:10px;
+  }
+  .res-badge.ok{background:#E9F1EC;color:var(--ok);}
+  .res-badge.warn{background:#F6E9E7;color:var(--warn);}
+  .dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block;}
+
+  .preview-panel{position:sticky;top:20px;}
+  .sheet-meta{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    margin-bottom:10px;
+    flex-wrap:wrap;
+    gap:6px;
+  }
+  .sheet-meta .count{
+    font-family:Georgia,serif;
+    font-size:34px;
+    font-weight:700;
+    line-height:1;
+  }
+  .sheet-meta .count span{font-size:13px;font-weight:400;color:var(--ink-soft);margin-left:6px;font-family:ui-monospace,monospace;}
+  .sheet-meta .dims{font-family:ui-monospace,monospace;font-size:12px;color:var(--ink-soft);text-align:right;}
+
+  #sheetWrap{
+    background:#3a3631;
+    border-radius:6px;
+    padding:18px;
+    display:flex;
+    justify-content:center;
+    overflow:auto;
+  }
+  #sheetCanvas{
+    background:#fff;
+    max-width:100%;
+    box-shadow:0 4px 18px rgba(0,0,0,0.35);
+  }
+  .empty-state{
+    color:#cfc9ba;
+    font-size:13px;
+    text-align:center;
+    padding:60px 20px;
+  }
+  .download-row{display:flex;gap:10px;margin-top:14px;}
+  .download-row button{flex:1;}
+
+  footer.note{
+    margin-top:30px;
+    font-size:11.5px;
+    color:var(--ink-soft);
+    border-top:1px solid var(--line);
+    padding-top:14px;
+  }
+  @media print{
+    body *{visibility:hidden;}
+    #sheetCanvas{visibility:visible;position:absolute;left:0;top:0;width:100%;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="app-header">
+    <h1>Generator zdjęć do dowodu / paszportu</h1>
+    <div class="stamp">arkusz 10×15 cm</div>
+  </header>
+
+  <div class="grid">
+    <!-- LEFT: controls -->
+    <div>
+
+      <div class="panel">
+        <h2><span class="num">1</span>Rodzaj dokumentu</h2>
+        <div class="doc-choice">
+          <label id="lbl-dowod" class="active">
+            <input type="radio" name="doctype" value="dowod" checked>
+            Dowód osobisty
+            <span class="small">35×45 mm</span>
+          </label>
+          <label id="lbl-paszport">
+            <input type="radio" name="doctype" value="paszport">
+            Paszport
+            <span class="small">35×45 mm</span>
+          </label>
+        </div>
+        <div class="hint" id="doctypeHint"></div>
+      </div>
+
+      <div class="panel">
+        <h2><span class="num">2</span>Zdjęcie źródłowe</h2>
+        <label class="filebtn" for="fileInput">📷 Wybierz zdjęcie z dysku…</label>
+        <input type="file" id="fileInput" accept="image/*">
+
+        <div id="cropArea" style="display:none;">
+          <div class="cropstage" id="cropstage">
+            <img id="cropImg" src="" alt="">
+            <div class="crop-guides">
+              <div class="center"></div>
+              <div class="line" id="guideTop" style="top:8%;"></div>
+              <div class="tick" id="tickTop" style="top:8%;">czubek głowy</div>
+              <div class="line" id="guideChin" style="top:82%;"></div>
+              <div class="tick" id="tickChin" style="top:82%;">broda</div>
+              <div class="corner tl"></div><div class="corner tr"></div>
+              <div class="corner bl"></div><div class="corner br"></div>
+            </div>
+          </div>
+          <div class="ctrl-row">
+            <label>Zoom</label>
+            <input type="range" id="zoom" min="100" max="400" value="100">
+          </div>
+          <div class="hint">Przesuń zdjęcie (przeciągnij) tak, by głowa znajdowała się między liniami, a twarz zajmowała ok. 70–80% kadru. Oczy ok. na wysokości środka.</div>
+          <div id="resBadge"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2><span class="num">3</span>Ustawienia wydruku</h2>
+        <div class="row2">
+          <div>
+            <span class="field-label">Rozdzielczość</span>
+            <select id="dpiSelect">
+              <option value="300" selected>300 DPI (standard fotograf.)</option>
+              <option value="600">600 DPI (wyższa jakość)</option>
+            </select>
+          </div>
+          <div>
+            <span class="field-label">Linie do przycinania</span>
+            <select id="guideSelect">
+              <option value="hairline" selected>Cienkie linie cięcia</option>
+              <option value="corners">Tylko znaczniki narożne</option>
+              <option value="none">Brak</option>
+            </select>
+          </div>
+        </div>
+        <div class="checkline">
+          <input type="checkbox" id="gapCheck">
+          <label for="gapCheck">Dodaj 2 mm odstępu między zdjęciami (łatwiejsze cięcie, mniej zdjęć na arkuszu)</label>
+        </div>
+        <button class="primary" id="generateBtn" disabled>Generuj arkusz do wydruku</button>
+      </div>
+
+    </div>
+
+    <!-- RIGHT: preview -->
+    <div class="preview-panel">
+      <div class="panel">
+        <div class="sheet-meta">
+          <div>
+            <div class="count" id="countNum">–<span>zdjęć na arkuszu</span></div>
+          </div>
+          <div class="dims" id="dimsLabel"></div>
+        </div>
+        <div id="sheetWrap">
+          <div class="empty-state" id="emptyState">Wybierz zdjęcie i kliknij „Generuj arkusz do wydruku”,<br>aby zobaczyć podgląd arkusza 10×15 cm.</div>
+          <canvas id="sheetCanvas" style="display:none;"></canvas>
+        </div>
+        <div class="download-row" id="downloadRow" style="display:none;">
+          <button class="secondary" id="downloadBtn">⬇ Pobierz PNG</button>
+          <button class="secondary" id="printBtn">🖨 Drukuj</button>
+        </div>
+        <div class="hint" style="margin-top:12px;">Wydrukuj na papierze fotograficznym 10×15 cm w skali 100% (bez „dopasuj do strony”), w orientacji jak w podglądzie. Maksymalna ilość zdjęć wyliczana jest automatycznie dla wybranych parametrów.</div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="note">
+    Zdjęcia muszą spełniać wymogi urzędowe (jednolite białe tło, naturalny wyraz twarzy, brak nakrycia głowy, ostrość i naturalny kolor skóry) — patrz <a href="https://www.gov.pl/web/gov/zdjecie-do-dowodu-lub-paszportu" target="_blank">gov.pl: zdjęcie do dowodu lub paszportu</a>. Narzędzie działa lokalnie w przeglądarce — zdjęcie nie jest wysyłane na żaden serwer.
+  </footer>
+</div>
+
+<script>
+// ---------- constants ----------
+const PAPER_W_MM = 100, PAPER_H_MM = 150; // 10x15 cm paper
+const PHOTO_W_MM = 35, PHOTO_H_MM = 45;   // both dowód and paszport: 35x45mm
+
+const docHints = {
+  dowod: "Wniosek przez internet: min. rozdzielczość zdjęcia elektronicznego 492×633 px, proporcje 35×45 mm. Wniosek w urzędzie: zdjęcie papierowe 35×45 mm.",
+  paszport: "Wniosek przez internet (dot. dzieci do 12 lat): min. rozdzielczość 768×1004 px, proporcje 35×45 mm. Wniosek w urzędzie: zdjęcie papierowe 35×45 mm."
+};
+
+// ---------- doc type selection ----------
+const radios = document.querySelectorAll('input[name=doctype]');
+function updateDocHint(){
+  const val = document.querySelector('input[name=doctype]:checked').value;
+  document.getElementById('doctypeHint').textContent = docHints[val];
+  document.getElementById('lbl-dowod').classList.toggle('active', val==='dowod');
+  document.getElementById('lbl-paszport').classList.toggle('active', val==='paszport');
+}
+radios.forEach(r=>r.addEventListener('change', updateDocHint));
+updateDocHint();
+
+// ---------- crop stage state ----------
+const fileInput = document.getElementById('fileInput');
+const cropArea = document.getElementById('cropArea');
+const cropImg = document.getElementById('cropImg');
+const cropstage = document.getElementById('cropstage');
+const zoomSlider = document.getElementById('zoom');
+const generateBtn = document.getElementById('generateBtn');
+const resBadge = document.getElementById('resBadge');
+
+const STAGE_W = 280, STAGE_H = 360; // px, ratio 35:45
+
+let img = new Image();
+let natW=0, natH=0;
+let baseScale=1;     // display px per natural px to "cover" the stage at zoom=1
+let zoom=1;
+let panX=0, panY=0;  // display px offset from centered position
+let dragging=false, dragStartX=0, dragStartY=0, panStartX=0, panStartY=0;
+
+fileInput.addEventListener('change', (e)=>{
+  const f = e.target.files[0];
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = (ev)=>{
+    img = new Image();
+    img.onload = ()=>{
+      natW = img.naturalWidth; natH = img.naturalHeight;
+      baseScale = Math.max(STAGE_W/natW, STAGE_H/natH);
+      zoom = 1; panX=0; panY=0;
+      zoomSlider.value = 100;
+      cropImg.src = ev.target.result;
+      cropArea.style.display = 'block';
+      generateBtn.disabled = false;
+      applyTransform();
+      updateResBadge();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(f);
+});
+
+function applyTransform(){
+  const s = baseScale*zoom;
+  const w = natW*s, h = natH*s;
+  const left = (STAGE_W - w)/2 + panX;
+  const top  = (STAGE_H - h)/2 + panY;
+  cropImg.style.width = w+'px';
+  cropImg.style.height = h+'px';
+  cropImg.style.transform = `translate(${left}px, ${top}px)`;
+}
+
+zoomSlider.addEventListener('input', ()=>{
+  zoom = zoomSlider.value/100;
+  applyTransform();
+  updateResBadge();
+});
+
+cropstage.addEventListener('pointerdown', (e)=>{
+  if(!cropImg.src) return;
+  dragging = true;
+  cropstage.setPointerCapture(e.pointerId);
+  cropstage.style.cursor='grabbing';
+  dragStartX = e.clientX; dragStartY = e.clientY;
+  panStartX = panX; panStartY = panY;
+});
+cropstage.addEventListener('pointermove', (e)=>{
+  if(!dragging) return;
+  panX = panStartX + (e.clientX - dragStartX);
+  panY = panStartY + (e.clientY - dragStartY);
+  applyTransform();
+});
+['pointerup','pointercancel','pointerleave'].forEach(evt=>{
+  cropstage.addEventListener(evt, ()=>{ dragging=false; cropstage.style.cursor='grab'; });
+});
+
+function getTargetOutputPx(){
+  const dpi = parseInt(document.getElementById('dpiSelect').value,10);
+  const outW = Math.round(PHOTO_W_MM/25.4*dpi);
+  const outH = Math.round(PHOTO_H_MM/25.4*dpi);
+  return {outW, outH, dpi};
+}
+
+function updateResBadge(){
+  const {outW} = getTargetOutputPx();
+  const k = outW/STAGE_W;
+  const appliedScale = baseScale*zoom*k; // output px per natural px
+  let html;
+  if(appliedScale <= 1.02){
+    html = `<div class="res-badge ok"><span class="dot"></span>Rozdzielczość źródłowa wystarczająca dla ostrego wydruku</div>`;
+  } else {
+    html = `<div class="res-badge warn"><span class="dot"></span>Zbyt duże przybliżenie — zdjęcie może wyjść rozmyte przy druku (zmniejsz zoom lub użyj zdjęcia w wyższej rozdzielczości)</div>`;
+  }
+  resBadge.innerHTML = html;
+}
+document.getElementById('dpiSelect').addEventListener('change', ()=>{ if(natW) updateResBadge(); });
+
+// ---------- crop rendering to an offscreen canvas at output resolution ----------
+function renderCroppedPhoto(outW, outH){
+  const c = document.createElement('canvas');
+  c.width = outW; c.height = outH;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0,0,outW,outH);
+  const k = outW/STAGE_W;
+  const s = baseScale*zoom*k;
+  ctx.save();
+  ctx.translate(outW/2 + panX*k, outH/2 + panY*k);
+  ctx.scale(s,s);
+  ctx.drawImage(img, -natW/2, -natH/2, natW, natH);
+  ctx.restore();
+  return c;
+}
+
+// ---------- grid computation ----------
+function computeGrid(gapMm){
+  function tryOrientation(sw, sh){
+    const cols = Math.floor((sw + gapMm) / (PHOTO_W_MM + gapMm));
+    const rows = Math.floor((sh + gapMm) / (PHOTO_H_MM + gapMm));
+    return {cols, rows, count: cols*rows, sheetW: sw, sheetH: sh};
+  }
+  const a = tryOrientation(PAPER_W_MM, PAPER_H_MM);
+  const b = tryOrientation(PAPER_H_MM, PAPER_W_MM);
+  return b.count >= a.count ? b : a;
+}
+
+// ---------- generate sheet ----------
+document.getElementById('generateBtn').addEventListener('click', ()=>{
+  const {outW, outH, dpi} = getTargetOutputPx();
+  const gapChecked = document.getElementById('gapCheck').checked;
+  const gapMm = gapChecked ? 2 : 0;
+  const grid = computeGrid(gapMm);
+
+  const mmToPx = mm => Math.round(mm/25.4*dpi);
+  const sheetWpx = mmToPx(grid.sheetW);
+  const sheetHpx = mmToPx(grid.sheetH);
+  const photoWpx = outW, photoHpx = outH;
+  const gapPx = mmToPx(gapMm);
+
+  const usedW = grid.cols*photoWpx + (grid.cols-1)*gapPx;
+  const usedH = grid.rows*photoHpx + (grid.rows-1)*gapPx;
+  const marginX = Math.round((sheetWpx - usedW)/2);
+  const marginY = Math.round((sheetHpx - usedH)/2);
+
+  const photoCanvas = renderCroppedPhoto(outW, outH);
+
+  const sheet = document.getElementById('sheetCanvas');
+  sheet.width = sheetWpx;
+  sheet.height = sheetHpx;
+  const ctx = sheet.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0,0,sheetWpx,sheetHpx);
+
+  const guideMode = document.getElementById('guideSelect').value;
+
+  for(let r=0;r<grid.rows;r++){
+    for(let col=0; col<grid.cols; col++){
+      const x = marginX + col*(photoWpx+gapPx);
+      const y = marginY + r*(photoHpx+gapPx);
+      ctx.drawImage(photoCanvas, x, y, photoWpx, photoHpx);
+
+      if(guideMode === 'hairline'){
+        ctx.save();
+        ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([mmToPx(2), mmToPx(1.5)]);
+        ctx.strokeRect(x+0.5, y+0.5, photoWpx-1, photoHpx-1);
+        ctx.restore();
+      } else if(guideMode === 'corners'){
+        ctx.save();
+        ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+        ctx.lineWidth = 1;
+        const tick = mmToPx(3);
+        const corners = [[x,y,1,1],[x+photoWpx,y,-1,1],[x,y+photoHpx,1,-1],[x+photoWpx,y+photoHpx,-1,-1]];
+        corners.forEach(([cx,cy,dx,dy])=>{
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx+dx*tick, cy);
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx, cy+dy*tick);
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+    }
+  }
+
+  document.getElementById('emptyState').style.display = 'none';
+  sheet.style.display = 'block';
+  document.getElementById('downloadRow').style.display = 'flex';
+
+  document.getElementById('countNum').innerHTML = `${grid.count}<span>zdjęć na arkuszu</span>`;
+  document.getElementById('dimsLabel').textContent =
+    `Arkusz: ${grid.sheetW}×${grid.sheetH} mm · ${dpi} DPI · ${sheetWpx}×${sheetHpx} px`;
+});
+
+document.getElementById('downloadBtn').addEventListener('click', ()=>{
+  const sheet = document.getElementById('sheetCanvas');
+  const link = document.createElement('a');
+  const docType = document.querySelector('input[name=doctype]:checked').value;
+  link.download = `arkusz_zdjecia_${docType}_10x15cm.png`;
+  link.href = sheet.toDataURL('image/png');
+  link.click();
+});
+
+document.getElementById('printBtn').addEventListener('click', ()=>{
+  window.print();
+});
+</script>
+</body>
+</html>
